@@ -1,13 +1,12 @@
-from core.repositories.datalake_interface import DataLakeInterface
-from pipelines.bundestag.api_client import DipClient
-from pprint import pprint
+from src.politico_pipeline.storage.datalake_interface import DataLakeInterface
+from src.politico_pipeline.api_clients.dip.interface import DIPClientInterface
 from typing import DefaultDict
 import os
 import json
 from lxml import etree
 
 class ExtractPipeline():
-    def __init__(self, storage : DataLakeInterface, api_client: DipClient ) -> None:
+    def __init__(self, storage : DataLakeInterface, api_client: DIPClientInterface ) -> None:
         self.storage = storage
         self.api_client = api_client
         self.mode = os.environ["DEV_MODE"]
@@ -15,22 +14,22 @@ class ExtractPipeline():
     def run_person_pipeline(self):
         records : list[dict] = []
         for each in self.api_client.get_all_person():
-            extracted_data = self.extract_persondata(each)
+            extracted_data = self._extract_persondata(each)
             records.append(extracted_data)
 
-        self.storage.write(f"{self.mode}/raw/bundestag/api/person.json", self.to_json(records))
+        self.storage.write(f"{self.mode}/raw/bundestag/api/person.json", self._to_json(records))
 
     def run_plenarprotocol_pipeline(self):
         
         records : list[dict] = []
         for each in self.api_client.get_all_plenarprotocols():
-            extracted_data = self.extract_plenarprotocol(each)
-            extracted_data["redner_ids"] = self.extract_xml_talker(extracted_data["xml_url"])
+            extracted_data = self._extract_plenarprotocol(each)
+            extracted_data["redner_ids"] = self._extract_xml_talker(extracted_data["xml_url"])
             records.append(extracted_data)
 
-        self.storage.write(f"{self.mode}/raw/bundestag/api/plenarprotocol.json", self.to_json(records))
+        self.storage.write(f"{self.mode}/raw/bundestag/api/plenarprotocol.json", self._to_json(records))
 
-    def extract_xml_talker(self, xml_url):
+    def _extract_xml_talker(self, xml_url):
         data_bytes = self.api_client.get_xml_data(xml_url)
         parser = etree.XMLParser(ns_clean=True)
         tree = etree.fromstring(data_bytes, parser)
@@ -43,7 +42,7 @@ class ExtractPipeline():
         return redner_ids
         
 
-    def extract_plenarprotocol(self, data):
+    def _extract_plenarprotocol(self, data):
         record = DefaultDict()
         record["date"] = data.get("datum")
         record["dokumentnummer"] = data.get("dokumentnummer")
@@ -54,7 +53,7 @@ class ExtractPipeline():
         return record
 
 
-    def extract_persondata(self, data):
+    def _extract_persondata(self, data):
         record = DefaultDict()
         record["person_id"] = data.get("id")
         record["funktionszusatz"] = data.get("funktionszusatz")
@@ -72,7 +71,7 @@ class ExtractPipeline():
 
         return record
     
-    def to_json(self, data): return json.dumps(data, indent=4).encode("utf-8")
+    def _to_json(self, data): return json.dumps(data, indent=4).encode("utf-8")
 
 
 

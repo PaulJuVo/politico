@@ -1,9 +1,9 @@
-from config.config import URL_DIP, API_KEY_DIP, WAHLPERIODEN
+from typing import Any, Generator
+from src.politico_pipeline.config import URL_DIP, API_KEY_DIP, WAHLPERIODEN
 import requests
-import json
-from typing import Optional
+from src.politico_pipeline.api_clients.dip.interface import DIPClientInterface
 
-class DipClient():
+class DipClient(DIPClientInterface):
     def __init__(self) -> None:
         self.url = URL_DIP
         self.api_key = API_KEY_DIP
@@ -13,7 +13,7 @@ class DipClient():
             }
         self.person_params = {"f.wahlperiode": WAHLPERIODEN}
 
-    def get_all_plenarprotocols(self):
+    def get_all_plenarprotocols(self) -> Generator[Any, Any, None]:
         cursor = None
         while True:
             cparam = {"cursor": cursor} if cursor else {}

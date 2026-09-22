@@ -1,19 +1,26 @@
 from typing import Generator
-from domain.repositories.datalake_interface import DataLakeInterface
-from infrastructure.azure.azure_connection import AzureConnection
-from config.config import AzureContainer
-import os
-import tempfile
+from politico_pipeline.storage.datalake_interface import DataLakeInterface
+from politico_pipeline.config import AzureContainer, AZURE_ACC_NAME
+import io
+import pandas as pd
 import json
-
+from azure.identity import DefaultAzureCredential
+from azure.storage.filedatalake import DataLakeServiceClient
 
 class AzureDataLakeStorage(DataLakeInterface):
     def __init__(self) -> None:
         super().__init__()
-        self.connection = AzureConnection()
-        self.service_client = self.connection.get_service_client_token_credential()
+        self.service_client = self._get_service_client_token_credential()
         self.container_client = self.service_client.\
             get_file_system_client(AzureContainer.POLITICO_CONTAINER.value)
+    
+    def _get_service_client_token_credential(self) -> DataLakeServiceClient:
+        account_url = f"https://{AZURE_ACC_NAME}.dfs.core.windows.net"
+        token_credential = DefaultAzureCredential()
+
+        service_client = DataLakeServiceClient(account_url, credential=token_credential)
+
+        return service_client
 
     def _ensure_directories(self, path: str) -> None:
         parts = path.split("/")[:-1]
@@ -52,10 +59,11 @@ class AzureDataLakeStorage(DataLakeInterface):
         file = self.container_client.get_file_client(path)
         return file.exists()
     
-    def read(self, path:str):
+    def read(self, path:str) -> bytes:
         file = self.container_client.get_file_client(path)
-        if file.exists():
-            return file.download_file().readall()
+        if not file.exists():
+            raise FileNotFoundError(f"Path does not exist in ADLS: {path}")
+        return file.download_file().readall()
     
     def read_to_stream(self, path:str) :
         pass
@@ -80,3 +88,16 @@ class AzureDataLakeStorage(DataLakeInterface):
 
         if buffer:
             yield json.loads(buffer)
+
+    def write_parquet(self, path: str, df: pd.DataFrame) -> None:
+        buffer = io.BytesIO()
+        df.to_parquet(buffer, engine="pyarrow", index=False)
+        buffer.seek(0)
+        self.write(path, buffer.getvalue())
+
+    def read_parquet(self, path: str) -> pd.DataFrame:
+        raw_bytes = self.read(path)
+        return pd.read_parquet(io.BytesIO(raw_bytes), engine="pyarrow")
+    
+    def write_csv(self, path: str, df: pd.DataFrame) -> None:
+        self.write(path, df.to_csv(index=False))

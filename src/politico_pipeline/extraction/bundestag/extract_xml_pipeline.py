@@ -1,6 +1,4 @@
-from core.repositories.datalake_interface import DataLakeInterface
-from pprint import pprint
-from typing import DefaultDict
+from src.politico_pipeline.storage.datalake_interface import DataLakeInterface
 import os
 import json
 from lxml import etree
@@ -14,7 +12,7 @@ class ExtractXMLPipeline():
     def run_mdb_stammdata(self):
         xml = self.storage.read(f"{self.mode}/raw/bundestag/download/MDB_STAMMDATEN.XML")
         data = self.extract_xml_data(xml)
-        self.storage.write(f"{self.mode}/raw/bundestag/download/MDB_STAMMDATEN.JSON", self.to_json(data))
+        self.storage.write(f"{self.mode}/staging/bundestag/download/MDB_STAMMDATEN.JSON", self.to_json(data))
 
 
     def extract_xml_data(self, xml_data):
